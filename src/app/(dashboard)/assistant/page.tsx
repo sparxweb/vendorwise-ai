@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Bot, Brain, ShieldAlert } from "lucide-react";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { MEMORY_STATUS_LABELS } from "@/config/app";
@@ -20,9 +21,14 @@ interface AgentApiResult {
   error_detail?: string;
 }
 
-export default function AssistantPage() {
+function AssistantContent() {
+  const searchParams = useSearchParams();
+  const initialVendorId = searchParams.get("vendor_id") || "";
+  const invoiceId = searchParams.get("invoice_id") || null;
+  const exceptionId = searchParams.get("exception_id") || null;
+
   const [vendors, setVendors] = useState<Vendor[]>([]);
-  const [vendorId, setVendorId] = useState("");
+  const [vendorId, setVendorId] = useState(initialVendorId);
   const [query, setQuery] = useState(SUGGESTED_QUERIES[0]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AgentApiResult | null>(null);
@@ -34,10 +40,12 @@ export default function AssistantPage() {
       .then((d) => {
         const list: Vendor[] = d.vendors ?? [];
         setVendors(list);
-        const alpha = list.find((v) => v.vendor_code === "VENDOR-ALPHA-001");
-        if (alpha) setVendorId(alpha.id);
+        if (!initialVendorId) {
+          const alpha = list.find((v) => v.vendor_code === "VENDOR-ALPHA-001");
+          if (alpha) setVendorId(alpha.id);
+        }
       });
-  }, []);
+  }, [initialVendorId]);
 
   async function handleAsk(e: React.FormEvent) {
     e.preventDefault();
@@ -51,6 +59,8 @@ export default function AssistantPage() {
         body: JSON.stringify({
           query,
           vendor_id: vendorId || null,
+          invoice_id: invoiceId,
+          exception_id: exceptionId,
         }),
       });
       const data = await res.json();
@@ -76,6 +86,14 @@ export default function AssistantPage() {
           Combines deterministic invoice/PO evidence with live Hindsight vendor memory recall and Zod-validated Groq reasoning. Never approves or releases payments.
         </p>
       </div>
+
+      {(invoiceId || exceptionId) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+          <span className="font-semibold">Attached Evidence Context:</span>
+          {invoiceId && <Badge tone="neutral">Invoice ID: {invoiceId.slice(0, 8)}…</Badge>}
+          {exceptionId && <Badge tone="amber">Exception ID: {exceptionId.slice(0, 8)}…</Badge>}
+        </div>
+      )}
 
       <section className="rounded-lg border border-slate-200 bg-white p-5">
         <form onSubmit={handleAsk} className="space-y-4">
@@ -173,7 +191,7 @@ export default function AssistantPage() {
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-3 text-xs">
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-5 text-xs">
             <div>
               <span className="font-semibold text-slate-900">Possible Interpretation: </span>
               <span className="text-slate-700">{result.response.possible_interpretation}</span>
@@ -206,5 +224,13 @@ export default function AssistantPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AssistantPage() {
+  return (
+    <Suspense fallback={<div className="text-sm text-slate-500">Loading assistant...</div>}>
+      <AssistantContent />
+    </Suspense>
   );
 }

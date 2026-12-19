@@ -1,7 +1,10 @@
 import { HindsightClient } from "@vectorize-io/hindsight-client";
 import { getServerEnv, isHindsightConfigured } from "@/config/app";
 import { sanitizeUntrustedText } from "@/lib/security/guards";
+import { logServerEvent, withTimeout } from "@/lib/security/logger";
 import type { HindsightOperationStatus, RecalledMemory } from "@/types/domain";
+
+const HINDSIGHT_TIMEOUT_MS = 12_000;
 
 export interface HindsightRetainInput {
   bankId: string;
@@ -35,11 +38,22 @@ function classifyHindsightError(error: unknown): {
   const raw = error instanceof Error ? error.message : String(error);
   const lower = raw.toLowerCase();
 
-  if (lower.includes("401") || lower.includes("403") || lower.includes("unauthorized") || lower.includes("api key")) {
+  if (
+    lower.includes("401") ||
+    lower.includes("403") ||
+    lower.includes("unauthorized") ||
+    lower.includes("api key")
+  ) {
     return { status: "authentication_failed", message: raw };
   }
-  if (lower.includes("404") || lower.includes("bank") && lower.includes("not found")) {
+  if (lower.includes("404") || (lower.includes("bank") && lower.includes("not found"))) {
     return { status: "bank_unavailable", message: raw };
+  }
+  if (lower.includes("timed out") || lower.includes("timeout") || lower.includes("abort")) {
+    return { status: "operation_failed", message: `Request timeout: ${raw}` };
+  }
+  if (lower.includes("429") || lower.includes("rate limit")) {
+    return { status: "operation_failed", message: `Rate limited by Hindsight: ${raw}` };
   }
   return { status: "operation_failed", message: raw };
 }
@@ -77,6 +91,39 @@ export function getHindsightConnectivityStatus(): HindsightOperationStatus {
 }
 
 /**
+ * Checks live Hindsight bank reachability using the SDK's getBankProfile method.
+ */
+export async function checkBankConnectivity(bankId: string): Promise<HindsightOperationResult> {
+  const client = getClient();
+  if (!client) {
+    return {
+      status: "unconfigured",
+      ok: false,
+      bankId,
+      error: "HINDSIGHT_API_KEY is not configured on the server.",
+    };
+  }
+
+  try {
+    await withTimeout(client.getBankProfile(bankId), HINDSIGHT_TIMEOUT_MS, "Hindsight getBankProfile");
+    return { status: "connected", ok: true, bankId };
+  } catch (err) {
+    const classified = classifyHindsightError(err);
+    logServerEvent("warn", "hindsight.bank_probe_failed", {
+      bankId,
+      status: classified.status,
+      error: classified.message,
+    });
+    return {
+      status: classified.status,
+      ok: false,
+      bankId,
+      error: classified.message,
+    };
+  }
+}
+
+/**
  * Ensures the organization-specific memory bank exists idempotently.
  */
 export async function ensureOrganizationBank(
@@ -94,19 +141,16 @@ export async function ensureOrganizationBank(
   }
 
   try {
-    const clientAny = client as unknown as {
-      createBank?: (id: string, options?: Record<string, unknown>) => Promise<unknown>;
-    };
-    if (typeof clientAny.createBank === "function") {
-      await clientAny.createBank(bankId, {
+    await withTimeout(
+      client.createBank(bankId, {
         name: `VENDORWISE — ${organizationName}`,
-      });
-    }
-    return {
-      status: "connected",
-      ok: true,
-      bankId,
-    };
+        background:
+          "Accounts-payable vendor exception and human resolution memory bank. Stores concise confirmed operational decisions per vendor.",
+      }),
+      HINDSIGHT_TIMEOUT_MS,
+      "Hindsight createBank"
+    );
+    return { status: "connected", ok: true, bankId };
   } catch (err) {
     const msg = err instanceof Error ? err.message.toLowerCase() : "";
     // Idempotent: treat already-exists as connected
@@ -114,6 +158,11 @@ export async function ensureOrganizationBank(
       return { status: "connected", ok: true, bankId };
     }
     const classified = classifyHindsightError(err);
+    logServerEvent("warn", "hindsight.create_bank_failed", {
+      bankId,
+      status: classified.status,
+      error: classified.message,
+    });
     return {
       status: classified.status,
       ok: false,
@@ -125,6 +174,7 @@ export async function ensureOrganizationBank(
 
 /**
  * Retains a human-confirmed operational vendor exception memory in Hindsight.
+ * Uses documentId = idempotencyKey to prevent duplicates on retry.
  */
 export async function retainVendorResolution(
   input: HindsightRetainInput
@@ -143,25 +193,36 @@ export async function retainVendorResolution(
   }
 
   try {
-    const response = await client.retain(input.bankId, content, {
-      timestamp: new Date(input.eventDate),
-      context: `Confirmed AP exception resolution for vendor ${input.vendorName} (${input.invoiceNumber})`,
-      documentId: input.idempotencyKey,
-      metadata: {
-        idempotency_key: input.idempotencyKey,
-        vendor_id: input.vendorId,
-        vendor_name: input.vendorName,
-        invoice_number: input.invoiceNumber,
-        po_number: input.poNumber || "",
-        exception_type: input.exceptionType,
-        decision: input.decision,
-      },
-    });
+    const response = await withTimeout(
+      client.retain(input.bankId, content, {
+        timestamp: new Date(input.eventDate),
+        context: `Confirmed AP exception resolution for vendor ${input.vendorName} (${input.invoiceNumber})`,
+        documentId: input.idempotencyKey,
+        metadata: {
+          idempotency_key: input.idempotencyKey,
+          vendor_id: input.vendorId,
+          vendor_name: input.vendorName,
+          invoice_number: input.invoiceNumber,
+          po_number: input.poNumber || "",
+          exception_type: input.exceptionType,
+          decision: input.decision,
+        },
+      }),
+      HINDSIGHT_TIMEOUT_MS,
+      "Hindsight retain"
+    );
 
     const ref =
       response && typeof response === "object" && "operation_id" in response
         ? String((response as { operation_id?: unknown }).operation_id || "")
         : null;
+
+    logServerEvent("info", "hindsight.retain_succeeded", {
+      bankId: input.bankId,
+      vendorId: input.vendorId,
+      invoiceNumber: input.invoiceNumber,
+      reference: ref,
+    });
 
     return {
       status: "retain_successful",
@@ -172,6 +233,12 @@ export async function retainVendorResolution(
     };
   } catch (err) {
     const classified = classifyHindsightError(err);
+    logServerEvent("error", "hindsight.retain_failed", {
+      bankId: input.bankId,
+      vendorId: input.vendorId,
+      status: classified.status,
+      error: classified.message,
+    });
     return {
       status: classified.status,
       ok: false,
@@ -184,7 +251,7 @@ export async function retainVendorResolution(
 
 /**
  * Recalls relevant vendor memories from the authenticated organization's bank.
- * Never invents or simulates results when Hindsight is unconfigured or empty.
+ * Strictly scopes results by vendorId / vendorName to prevent cross-vendor leakage.
  */
 export async function recallVendorMemories(
   bankId: string,
@@ -207,12 +274,16 @@ export async function recallVendorMemories(
       ? `Vendor "${vendorFilter.vendorName}" (ID: ${vendorFilter.vendorId}): ${query}`
       : query;
 
-    const response = await client.recall(bankId, scopedQuery);
+    const response = await withTimeout(
+      client.recall(bankId, scopedQuery),
+      HINDSIGHT_TIMEOUT_MS,
+      "Hindsight recall"
+    );
+
     const rawResults = Array.isArray((response as { results?: unknown[] })?.results)
       ? ((response as { results: Array<Record<string, unknown>> }).results)
       : [];
 
-    // Strict client-side safety filter so unrelated vendor history never leaks in
     const filtered = vendorFilter
       ? rawResults.filter((item) => {
           const text = String(item.text || "").toLowerCase();
@@ -220,8 +291,8 @@ export async function recallVendorMemories(
           const metaVendorId = String(meta.vendor_id || "");
           if (metaVendorId && metaVendorId === vendorFilter.vendorId) return true;
           return (
-            text.includes(vendorFilter.vendorName.toLowerCase()) ||
-            text.includes(vendorFilter.vendorId.toLowerCase())
+            text.includes(vendorFilter.vendorId.toLowerCase()) ||
+            text.includes(vendorFilter.vendorName.toLowerCase())
           );
         })
       : rawResults;
@@ -245,6 +316,11 @@ export async function recallVendorMemories(
     };
   } catch (err) {
     const classified = classifyHindsightError(err);
+    logServerEvent("error", "hindsight.recall_failed", {
+      bankId,
+      status: classified.status,
+      error: classified.message,
+    });
     return {
       status: classified.status,
       ok: false,
@@ -278,7 +354,12 @@ export async function reflectOnVendorHistory(
       ? `Focus ONLY on vendor "${vendorFilter.vendorName}" (ID: ${vendorFilter.vendorId}). ${query}`
       : query;
 
-    const response = await client.reflect(bankId, scopedQuery);
+    const response = await withTimeout(
+      client.reflect(bankId, scopedQuery),
+      HINDSIGHT_TIMEOUT_MS,
+      "Hindsight reflect"
+    );
+
     const text =
       response && typeof response === "object" && "text" in response
         ? String((response as { text?: unknown }).text || "")
@@ -294,6 +375,11 @@ export async function reflectOnVendorHistory(
     };
   } catch (err) {
     const classified = classifyHindsightError(err);
+    logServerEvent("error", "hindsight.reflect_failed", {
+      bankId,
+      status: classified.status,
+      error: classified.message,
+    });
     return {
       status: classified.status,
       ok: false,

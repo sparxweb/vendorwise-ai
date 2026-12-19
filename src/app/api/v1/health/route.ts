@@ -1,19 +1,18 @@
 import { NextResponse } from "next/server";
-import {
-  isGroqConfigured,
-  isHindsightConfigured,
-  isSupabaseConfigured,
-} from "@/config/app";
+import { validateServerEnv } from "@/lib/config/env";
 
 export async function GET() {
+  const status = validateServerEnv();
   return NextResponse.json({
     status: "ok",
     service: "VENDORWISE",
     timestamp: new Date().toISOString(),
     integrations: {
-      supabase: isSupabaseConfigured() ? "configured" : "unconfigured",
-      hindsight: isHindsightConfigured() ? "configured" : "unconfigured",
-      groq: isGroqConfigured() ? "configured" : "unconfigured",
+      supabase: status.supabase,
+      supabase_admin: status.supabaseAdmin,
+      hindsight: status.hindsight,
+      groq: status.groq,
     },
+    configuration_issues: status.issues,
   });
 }

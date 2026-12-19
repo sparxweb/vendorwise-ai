@@ -2,7 +2,10 @@ import Groq from "groq-sdk";
 import { getServerEnv, isGroqConfigured } from "@/config/app";
 import { agentStructuredOutputSchema } from "@/lib/validations/schemas";
 import { sanitizeUntrustedText } from "@/lib/security/guards";
+import { logServerEvent, withTimeout } from "@/lib/security/logger";
 import type { z } from "zod";
+
+const GROQ_TIMEOUT_MS = 18_000;
 
 export type AgentLlmPayload = z.infer<typeof agentStructuredOutputSchema>;
 
@@ -28,7 +31,8 @@ Strict rules:
 3. NEVER approve, authorize, release payments, or claim an exception is resolved. Always set "human_approval_required": true.
 4. Distinguish clearly between current authoritative transaction evidence and historical vendor memory. Historical exceptions are context, NOT proof that a new invoice is wrong.
 5. Never accuse a vendor of fraud based on a discrepancy.
-6. Respond strictly with valid JSON matching this schema:
+6. Never fabricate prior interactions or vendor policies.
+7. Respond strictly with valid JSON matching this schema:
 {
   "current_findings": string[],
   "historical_evidence": string[],
@@ -73,22 +77,32 @@ export async function generateAgentReasoning(
   ].join("\n");
 
   try {
-    const completion = await groq.chat.completions.create({
-      model: env.groqModel,
-      temperature: 0.1,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: userPrompt },
-      ],
-    });
+    const completion = await withTimeout(
+      groq.chat.completions.create({
+        model: env.groqModel,
+        temperature: 0.1,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+      GROQ_TIMEOUT_MS,
+      "Groq chat completion"
+    );
 
     const content = completion.choices[0]?.message?.content;
     if (!content) {
       return { status: "failed", error: "Groq returned an empty response." };
     }
 
-    const parsedJson = JSON.parse(content);
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(content);
+    } catch {
+      return { status: "failed", error: "Groq returned malformed JSON." };
+    }
+
     const validated = agentStructuredOutputSchema.safeParse(parsedJson);
     if (!validated.success) {
       return {
@@ -102,9 +116,17 @@ export async function generateAgentReasoning(
       payload: validated.data,
     };
   } catch (err) {
-    return {
-      status: "failed",
-      error: err instanceof Error ? err.message : "Groq inference failed.",
-    };
+    const raw = err instanceof Error ? err.message : "Groq inference failed.";
+    const lower = raw.toLowerCase();
+    const error = lower.includes("429") || lower.includes("rate limit")
+      ? `Rate limited by Groq: ${raw}`
+      : lower.includes("timed out")
+      ? `Groq request timeout: ${raw}`
+      : lower.includes("401") || lower.includes("api key")
+      ? `Groq authentication failed: ${raw}`
+      : raw;
+
+    logServerEvent("error", "groq.reasoning_failed", { error });
+    return { status: "failed", error };
   }
 }

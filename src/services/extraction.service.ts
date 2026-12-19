@@ -164,10 +164,13 @@ export async function extractInvoiceFromPdfBuffer(
     return parseInvoiceText(parsed?.text || "");
   } catch (err) {
     const detail = err instanceof Error ? err.message : "Unknown PDF parsing error";
+    const isEncrypted = /password|encrypt/i.test(detail);
     return {
       extraction_status: "failed",
       raw_text_preview: "",
-      message: `PDF extraction failed: ${detail}`,
+      message: isEncrypted
+        ? "This PDF is encrypted or password-protected. Please upload an unlocked selectable-text PDF or enter the invoice fields manually."
+        : `PDF extraction failed: ${detail}`,
       fields: {
         vendor_name: null,
         tax_registration_number: null,

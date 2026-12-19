@@ -95,8 +95,27 @@ export function runDeterministicMatching(input: MatchInvoiceInput): GeneratedExc
     });
   }
 
-  // 2. Arithmetic check on invoice itself (tax + subtotal vs declared total)
+  // 2. Arithmetic checks on invoice itself (subtotal & tax vs computed line items)
   const computed = calculateDocumentTotals(invoice.items, currency);
+  const declaredSubtotal = roundMoney(invoice.subtotal, currency);
+  const computedSubtotal = roundMoney(computed.subtotal, currency);
+  if (!moneyEqual(declaredSubtotal, computedSubtotal, currency, tolerances.amountTolerance)) {
+    const subVariance = moneyDiff(declaredSubtotal, computedSubtotal, currency);
+    exceptions.push({
+      exception_type: "subtotal_mismatch",
+      severity: severityForVariance(subVariance.abs(), computedSubtotal),
+      description: `Declared subtotal (${formatCurrency(declaredSubtotal.toNumber(), currency)}) differs from computed line-item subtotal (${formatCurrency(computedSubtotal.toNumber(), currency)}).`,
+      expected_value: formatCurrency(computedSubtotal.toNumber(), currency),
+      observed_value: formatCurrency(declaredSubtotal.toNumber(), currency),
+      variance: subVariance.toNumber(),
+      source_evidence: {
+        currency,
+        computed_subtotal: computedSubtotal.toNumber(),
+        declared_subtotal: declaredSubtotal.toNumber(),
+      },
+    });
+  }
+
   const declaredTax = roundMoney(invoice.tax_amount, currency);
   const computedTax = roundMoney(computed.taxAmount, currency);
   if (!moneyEqual(declaredTax, computedTax, currency, tolerances.amountTolerance)) {
@@ -109,6 +128,7 @@ export function runDeterministicMatching(input: MatchInvoiceInput): GeneratedExc
       observed_value: formatCurrency(declaredTax.toNumber(), currency),
       variance: taxVariance.toNumber(),
       source_evidence: {
+        currency,
         computed_tax: computedTax.toNumber(),
         declared_tax: declaredTax.toNumber(),
       },

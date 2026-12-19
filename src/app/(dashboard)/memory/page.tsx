@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Brain, Search } from "lucide-react";
+import { Brain, RefreshCw, Search, Sparkles } from "lucide-react";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { MEMORY_STATUS_LABELS } from "@/config/app";
 import { formatDateTime } from "@/lib/utils/format";
@@ -22,8 +22,12 @@ export default function MemoryPage() {
   const [vendorId, setVendorId] = useState("");
   const [recallStatus, setRecallStatus] = useState<string | null>(null);
   const [recallResults, setRecallResults] = useState<RecalledMemory[]>([]);
+  const [reflectText, setReflectText] = useState<string | null>(null);
   const [recallError, setRecallError] = useState<string | null>(null);
+  const [retryFeedback, setRetryFeedback] = useState<string | null>(null);
   const [recalling, setRecalling] = useState(false);
+  const [reflecting, setReflecting] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   async function loadData() {
     const [mRes, vRes] = await Promise.all([
@@ -44,6 +48,7 @@ export default function MemoryPage() {
     e.preventDefault();
     setRecalling(true);
     setRecallError(null);
+    setReflectText(null);
     setRecallResults([]);
     try {
       const res = await fetch("/api/v1/memory/recall", {
@@ -64,14 +69,75 @@ export default function MemoryPage() {
     }
   }
 
+  async function handleReflect() {
+    setReflecting(true);
+    setRecallError(null);
+    setReflectText(null);
+    try {
+      const res = await fetch("/api/v1/memory/reflect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, vendor_id: vendorId || null }),
+      });
+      const data = await res.json();
+      setRecallStatus(data.status ?? "operation_failed");
+      if (data.data?.text) setReflectText(data.data.text);
+      if (!data.ok && data.error) setRecallError(data.error);
+    } catch {
+      setRecallError("Failed to execute reflect request.");
+    } finally {
+      setReflecting(false);
+    }
+  }
+
+  async function handleRetryFailed() {
+    setRetrying(true);
+    setRetryFeedback(null);
+    try {
+      const res = await fetch("/api/v1/memory/retry", { method: "POST" });
+      const data = await res.json();
+      setRetryFeedback(
+        `Retried ${data.retried_count ?? 0} pending/failed retain event(s): ${data.succeeded_count ?? 0} succeeded.`
+      );
+      await loadData();
+    } catch {
+      setRetryFeedback("Failed to retry pending memory events.");
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  const retryableCount = (overview?.events ?? []).filter(
+    (e) =>
+      e.event_type === "retain" &&
+      ["pending", "operation_failed", "bank_unavailable", "unconfigured"].includes(e.retain_status)
+  ).length;
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900">Vendor Memory</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Real Hindsight connectivity, organization memory bank isolation, and application-side event ledger.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Vendor Memory</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Real Hindsight connectivity, organization memory bank isolation, and idempotent retryable event ledger.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleRetryFailed}
+          disabled={retrying || retryableCount === 0}
+          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${retrying ? "animate-spin" : ""}`} />
+          Retry Failed Retains ({retryableCount})
+        </button>
       </div>
+
+      {retryFeedback && (
+        <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+          {retryFeedback}
+        </div>
+      )}
 
       {overview && (
         <div className="grid gap-4 sm:grid-cols-3">
@@ -104,11 +170,11 @@ export default function MemoryPage() {
         </div>
       )}
 
-      {/* Live Recall Tester */}
+      {/* Live Recall / Reflect Tester */}
       <section className="rounded-lg border border-slate-200 bg-white p-5">
-        <h2 className="text-sm font-semibold text-slate-900">Live Hindsight Recall</h2>
+        <h2 className="text-sm font-semibold text-slate-900">Live Hindsight Recall &amp; Reflect</h2>
         <p className="mt-1 text-xs text-slate-500">
-          Executes a server-side recall against the authenticated organization bank. Never returns simulated results.
+          Executes a server-side recall or reflect against the authenticated organization bank. Never returns simulated results.
         </p>
         <form onSubmit={handleRecallTest} className="mt-4 flex flex-col gap-3 sm:flex-row">
           <select
@@ -138,17 +204,32 @@ export default function MemoryPage() {
             <Search className="h-3.5 w-3.5" />
             {recalling ? "Recalling..." : "Run Recall"}
           </button>
+          <button
+            type="button"
+            onClick={handleReflect}
+            disabled={reflecting}
+            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {reflecting ? "Reflecting..." : "Reflect"}
+          </button>
         </form>
 
         {recallStatus && (
           <div className="mt-4 space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-slate-800">Recall Status:</span>
+              <span className="font-semibold text-slate-800">Operation Status:</span>
               <Badge tone={statusTone(recallStatus)}>
                 {MEMORY_STATUS_LABELS[recallStatus] ?? recallStatus}
               </Badge>
             </div>
             {recallError && <p className="text-red-700">{recallError}</p>}
+            {reflectText && (
+              <div className="rounded border border-slate-200 bg-white p-2.5">
+                <div className="text-[11px] font-semibold text-slate-500">Hindsight Reflect Output</div>
+                <p className="mt-1 whitespace-pre-wrap text-slate-800">{reflectText}</p>
+              </div>
+            )}
             {recallResults.length > 0 && (
               <div className="space-y-2 pt-1">
                 {recallResults.map((mem, idx) => (
@@ -182,8 +263,8 @@ export default function MemoryPage() {
                   <span className="font-semibold uppercase text-slate-800">{ev.event_type}</span>{" "}
                   <span className="text-slate-600">{ev.summary}</span>
                   <div className="text-[11px] text-slate-400">
-                    {ev.vendor?.vendor_name ?? ev.vendor_id} · Bank: {ev.hindsight_bank_id} ·{" "}
-                    {formatDateTime(ev.created_at)}
+                    {ev.vendor?.vendor_name ?? ev.vendor_id} · Bank: {ev.hindsight_bank_id} · Attempts:{" "}
+                    {ev.attempt_count ?? 1} · {formatDateTime(ev.created_at)}
                   </div>
                   {ev.error_message && (
                     <div className="mt-0.5 text-[11px] text-red-600">{ev.error_message}</div>

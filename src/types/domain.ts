@@ -26,6 +26,7 @@ export type ExceptionType =
   | "duplicate_invoice"
   | "currency_mismatch"
   | "tax_calculation_mismatch"
+  | "subtotal_mismatch"
   | "total_amount_mismatch"
   | "payment_terms_mismatch";
 
@@ -198,6 +199,9 @@ export interface VendorMemoryEvent {
   retain_status: MemoryEventStatus;
   summary: string | null;
   error_message: string | null;
+  attempt_count?: number;
+  last_attempted_at?: string;
+  payload_snapshot?: Record<string, unknown>;
   created_at: string;
   vendor?: Pick<Vendor, "id" | "vendor_name" | "vendor_code">;
   source_invoice?: Pick<Invoice, "id" | "invoice_number"> | null;

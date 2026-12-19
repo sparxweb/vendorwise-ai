@@ -65,7 +65,7 @@ export async function resolveExceptionAndRetainMemory(
     idempotencyKey,
   });
 
-  // 4. Persist honest ledger event
+  // 4. Persist honest ledger event (with payload_snapshot for safe idempotent retry)
   const memoryEvent = await recordMemoryEvent(ctx, {
     vendor_id: vendorId,
     source_invoice_id: exception.invoice_id,
@@ -78,6 +78,23 @@ export async function resolveExceptionAndRetainMemory(
     retain_status: memory.status,
     summary: `${vendorName} — ${invoiceNumber} (${exception.exception_type}): ${input.decision}`,
     error_message: memory.ok ? null : memory.error ?? null,
+    attempt_count: 1,
+    last_attempted_at: new Date().toISOString(),
+    payload_snapshot: {
+      bankId: ctx.hindsightBankId,
+      vendorName,
+      vendorId,
+      invoiceNumber,
+      poNumber,
+      exceptionType: exception.exception_type,
+      description: exception.description,
+      expectedValue: exception.expected_value,
+      observedValue: exception.observed_value,
+      decision: input.decision,
+      explanation: input.explanation,
+      eventDate: resolution.created_at,
+      idempotencyKey,
+    },
   });
 
   await writeAuditLog(ctx, {

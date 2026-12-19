@@ -17,6 +17,7 @@ export const EXCEPTION_TYPE_LABELS: Record<string, string> = {
   duplicate_invoice: "Duplicate Invoice Candidate",
   currency_mismatch: "Currency Mismatch",
   tax_calculation_mismatch: "Tax Calculation Mismatch",
+  subtotal_mismatch: "Subtotal Mismatch",
   total_amount_mismatch: "Total Amount Mismatch",
   payment_terms_mismatch: "Payment Terms Mismatch",
 };
