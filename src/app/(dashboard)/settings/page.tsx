@@ -157,6 +157,18 @@ export default function SettingsPage() {
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-5 text-xs space-y-2">
+        <h2 className="text-sm font-semibold text-slate-900">Environment Setup Guide (Server-Only)</h2>
+        <p className="text-slate-600">
+          Never paste API keys into browser forms or commit <code>.env.local</code> to Git. Configure these variables in your local <code>.env.local</code> or hosting provider environment settings:
+        </p>
+        <ul className="list-disc pl-5 space-y-1 text-slate-600">
+          <li><strong>Supabase</strong> — Project URL + modern <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> / <code>SUPABASE_SECRET_KEY</code> (or legacy <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> / <code>SUPABASE_SERVICE_ROLE_KEY</code>). Apply <code>supabase/migrations/0001_initial_schema.sql</code> and <code>0002_reliability_outbox.sql</code> in SQL Editor.</li>
+          <li><strong>Hindsight Cloud</strong> — <code>HINDSIGHT_BASE_URL=https://api.hindsight.ai</code> and <code>HINDSIGHT_API_KEY</code> (server-only).</li>
+          <li><strong>Groq</strong> — <code>GROQ_API_KEY</code> and an active model in <code>GROQ_MODEL</code> (e.g. <code>openai/gpt-oss-120b</code>).</li>
+        </ul>
+      </section>
+
+      <section className="rounded-lg border border-slate-200 bg-white p-5 text-xs space-y-2">
         <h2 className="text-sm font-semibold text-slate-900">Governance &amp; Matching Rules</h2>
         <p className="text-slate-600">
           • Default matching tolerance: <strong>0.00%</strong> unit price tolerance and <strong>INR 0.00</strong> amount tolerance.

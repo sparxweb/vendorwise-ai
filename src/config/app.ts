@@ -5,8 +5,8 @@ export const APP_CONFIG = {
   maxUploadBytes: 10 * 1024 * 1024, // 10 MB
   allowedMimeTypes: ["application/pdf"] as const,
   defaultCurrency: "INR",
-  defaultGroqModel: "llama-3.3-70b-versatile",
-  defaultHindsightBaseUrl: "https://api.hindsight.vectorize.io",
+  defaultGroqModel: "openai/gpt-oss-120b",
+  defaultHindsightBaseUrl: "https://api.hindsight.ai",
 } as const;
 
 export const EXCEPTION_TYPE_LABELS: Record<string, string> = {
@@ -44,10 +44,24 @@ export const MEMORY_STATUS_LABELS: Record<string, string> = {
 };
 
 export function getServerEnv() {
+  const supabasePublicKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    "";
+  const supabaseSecretKey =
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    "";
+
   return {
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || "",
-    supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() || "",
-    supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "",
+    supabaseAnonKey: supabasePublicKey,
+    supabaseServiceRoleKey: supabaseSecretKey,
+    supabaseKeySource: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim()
+      ? "publishable"
+      : process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
+      ? "anon_legacy"
+      : "none",
     hindsightBaseUrl:
       process.env.HINDSIGHT_BASE_URL?.trim() || APP_CONFIG.defaultHindsightBaseUrl,
     hindsightApiKey: process.env.HINDSIGHT_API_KEY?.trim() || "",

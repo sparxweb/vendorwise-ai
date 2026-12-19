@@ -17,18 +17,26 @@ export function validateServerEnv(): ValidatedEnvStatus {
   const issues: string[] = [];
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || "";
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() || "";
-  const supabaseServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
+  const supabasePublicKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    "";
+  const supabaseSecretKey =
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    "";
   const hindsightBaseUrl =
     process.env.HINDSIGHT_BASE_URL?.trim() || APP_CONFIG.defaultHindsightBaseUrl;
   const hindsightApiKey = process.env.HINDSIGHT_API_KEY?.trim() || "";
   const groqApiKey = process.env.GROQ_API_KEY?.trim() || "";
 
   let supabase: ConfigState = "missing_configuration";
-  if (supabaseUrl || supabaseAnonKey) {
-    if (!supabaseUrl || !supabaseAnonKey) {
+  if (supabaseUrl || supabasePublicKey) {
+    if (!supabaseUrl || !supabasePublicKey) {
       supabase = "invalid_configuration";
-      issues.push("Supabase requires both NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+      issues.push(
+        "Supabase requires NEXT_PUBLIC_SUPABASE_URL plus either NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY."
+      );
     } else if (!urlSchema.safeParse(supabaseUrl).success) {
       supabase = "invalid_configuration";
       issues.push("NEXT_PUBLIC_SUPABASE_URL is not a valid URL.");
@@ -38,10 +46,12 @@ export function validateServerEnv(): ValidatedEnvStatus {
   }
 
   let supabaseAdmin: ConfigState = "missing_configuration";
-  if (supabaseServiceRole) {
+  if (supabaseSecretKey) {
     supabaseAdmin = supabase === "configured" ? "configured" : "invalid_configuration";
     if (supabase !== "configured") {
-      issues.push("SUPABASE_SERVICE_ROLE_KEY is set without valid Supabase public configuration.");
+      issues.push(
+        "SUPABASE_SECRET_KEY / SUPABASE_SERVICE_ROLE_KEY is set without valid Supabase public configuration."
+      );
     }
   }
 
