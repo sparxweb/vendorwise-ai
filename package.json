@@ -1,0 +1,43 @@
+{
+  "name": "vendorwise",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VENDORWISE — AI Vendor Exception & Payment Intelligence Agent powered by Hindsight persistent memory",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:integration:hindsight": "vitest run tests/integration/hindsight-live.test.ts"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.6.1",
+    "@supabase/supabase-js": "^2.49.4",
+    "@vectorize-io/hindsight-client": "^0.1.0",
+    "decimal.js": "^10.5.0",
+    "groq-sdk": "^0.19.0",
+    "lucide-react": "^0.511.0",
+    "next": "^15.3.3",
+    "pdf-parse": "^1.1.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.7",
+    "@types/node": "^22.15.21",
+    "@types/pdf-parse": "^1.1.4",
+    "@types/react": "^19.1.4",
+    "@types/react-dom": "^19.1.4",
+    "@vitejs/plugin-react": "^4.4.1",
+    "eslint": "^9.27.0",
+    "eslint-config-next": "^15.3.3",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.1.7",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  }
+}
