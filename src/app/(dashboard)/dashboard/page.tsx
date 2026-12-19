@@ -20,13 +20,42 @@ import type { DashboardMetrics } from "@/types/domain";
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [resetMsg, setResetMsg] = useState<string | null>(null);
+
+  async function loadDashboard() {
+    try {
+      const res = await fetch("/api/v1/dashboard");
+      if (!res.ok) throw new Error("Failed to load dashboard metrics");
+      const json: DashboardMetrics = await res.json();
+      setData(json);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load dashboard metrics");
+    }
+  }
 
   useEffect(() => {
-    fetch("/api/v1/dashboard")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Failed to load dashboard metrics"))))
-      .then((json: DashboardMetrics) => setData(json))
-      .catch((err: Error) => setError(err.message));
+    void loadDashboard();
   }, []);
+
+  async function handleResetDemo() {
+    setResetting(true);
+    setResetMsg(null);
+    try {
+      const res = await fetch("/api/v1/demo/reset", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) {
+        setResetMsg(json?.error?.message ?? "Failed to reset demo data.");
+        return;
+      }
+      setResetMsg(json.message);
+      await loadDashboard();
+    } catch {
+      setResetMsg("Unexpected error resetting demo scenario.");
+    } finally {
+      setResetting(false);
+    }
+  }
 
   if (error) {
     return (
@@ -92,7 +121,17 @@ export default function DashboardPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           {data.data_mode === "demo" && (
-            <Badge tone="sky">Synthetic Demo Dataset</Badge>
+            <>
+              <Badge tone="sky">DEMO DATA (Synthetic)</Badge>
+              <button
+                type="button"
+                onClick={handleResetDemo}
+                disabled={resetting}
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {resetting ? "Resetting..." : "Reset Demo"}
+              </button>
+            </>
           )}
           <Badge tone={statusTone(data.hindsight_status)}>
             <Brain className="mr-1 h-3 w-3" />
@@ -107,6 +146,22 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {resetMsg && (
+        <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+          {resetMsg}
+        </div>
+      )}
+
+      {data.data_mode === "demo" && (
+        <div className="rounded-md border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+          <strong className="text-slate-900">Synthetic Demonstration Mode:</strong> Supabase credentials are not configured, so this workspace runs on reproducible synthetic records (<em>Alpha Components / PO-1021</em> and <em>Beta Industrial Logistics / PO-2040</em>). Hindsight and Groq are never simulated—check{" "}
+          <Link href="/settings" className="font-medium text-slate-900 underline">
+            Settings
+          </Link>{" "}
+          for live integration status.
+        </div>
+      )}
 
       {/* KPI Row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
