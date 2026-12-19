@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -28,8 +29,43 @@ const NAV_ITEMS = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
+interface ActiveProfile {
+  full_name: string;
+  email: string;
+  role_label: string;
+  initials: string;
+  organization_name: string;
+  data_mode: "supabase" | "demo";
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [profile, setProfile] = useState<ActiveProfile | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/profile")
+      .then(async (res) => {
+        if (!active) return;
+        if (res.status === 401) {
+          setAuthRequired(true);
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.profile) {
+            setProfile(data.profile as ActiveProfile);
+          }
+        }
+      })
+      .catch(() => {
+        // Non-fatal in shell header
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -91,7 +127,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 lg:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <div className="hidden rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 sm:block">
-              Workspace: <span className="font-semibold text-slate-900">Starkven Demonstration Finance</span>
+              Workspace:{" "}
+              <span className="font-semibold text-slate-900">
+                {profile?.organization_name ?? (authRequired ? "Sign in required" : "Loading...")}
+              </span>
             </div>
             <div className="relative hidden md:block">
               <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-slate-400" />
@@ -112,15 +151,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Bell className="h-4 w-4" />
             </Link>
-            <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
+            <Link
+              href={authRequired ? "/login" : "/settings"}
+              className="flex items-center gap-2 border-l border-slate-200 pl-3 hover:opacity-80"
+            >
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
-                PN
+                {profile?.initials ?? (authRequired ? "—" : "…")}
               </div>
               <div className="hidden text-left leading-tight sm:block">
-                <div className="text-xs font-semibold text-slate-900">Priya Nair</div>
-                <div className="text-[11px] text-slate-500">Finance Manager</div>
+                <div className="text-xs font-semibold text-slate-900">
+                  {profile?.full_name ?? (authRequired ? "Not signed in" : "Loading profile")}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  {profile
+                    ? `${profile.role_label}${profile.data_mode === "demo" ? " · Demo" : ""}`
+                    : authRequired
+                    ? "Sign in"
+                    : "—"}
+                </div>
               </div>
-            </div>
+            </Link>
           </div>
         </header>
 

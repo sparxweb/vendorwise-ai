@@ -19,18 +19,28 @@ import type { DashboardMetrics } from "@/types/domain";
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardMetrics | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ code: string; message: string } | null>(null);
   const [resetting, setResetting] = useState(false);
   const [resetMsg, setResetMsg] = useState<string | null>(null);
 
   async function loadDashboard() {
+    setErrorState(null);
     try {
       const res = await fetch("/api/v1/dashboard");
-      if (!res.ok) throw new Error("Failed to load dashboard metrics");
-      const json: DashboardMetrics = await res.json();
-      setData(json);
+      const json = await res.json();
+      if (!res.ok) {
+        setErrorState({
+          code: json?.error?.code ?? `HTTP_${res.status}`,
+          message: json?.error?.message ?? "Unable to load dashboard metrics.",
+        });
+        return;
+      }
+      setData(json as DashboardMetrics);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load dashboard metrics");
+      setErrorState({
+        code: "NETWORK_ERROR",
+        message: err instanceof Error ? err.message : "Network error while loading dashboard.",
+      });
     }
   }
 
@@ -57,10 +67,73 @@ export default function DashboardPage() {
     }
   }
 
-  if (error) {
+  if (errorState) {
+    if (errorState.code === "UNAUTHORIZED") {
+      return (
+        <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-6 text-center">
+          <h1 className="text-base font-bold text-slate-900">Sign In Required</h1>
+          <p className="mt-2 text-xs text-slate-600">
+            Supabase authentication is enabled for this workspace. Sign in to load your organization&apos;s invoices, purchase orders, and vendor exceptions.
+          </p>
+          <div className="mt-4 flex justify-center gap-2">
+            <Link
+              href="/login"
+              className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
+            >
+              Go to Sign In
+            </Link>
+            <Link
+              href="/settings"
+              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Check Settings
+            </Link>
+          </div>
+        </div>
+      );
+    }
+
+    if (errorState.code === "DB_SCHEMA_MISSING" || errorState.code === "PROFILE_NOT_FOUND") {
+      return (
+        <div className="mx-auto max-w-xl rounded-lg border border-amber-200 bg-amber-50 p-6">
+          <h1 className="text-base font-bold text-amber-950">Database Setup Required</h1>
+          <p className="mt-2 text-xs text-amber-900">{errorState.message}</p>
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-amber-900">
+            <li>Open your Supabase Dashboard → <strong>SQL Editor</strong>.</li>
+            <li>Run <code>supabase/migrations/0001_initial_schema.sql</code>.</li>
+            <li>Run <code>supabase/migrations/0002_reliability_outbox.sql</code>.</li>
+            <li>Optionally run <code>supabase/seed.sql</code> for synthetic demonstration data.</li>
+          </ol>
+          <div className="mt-4 flex gap-2">
+            <button
+              type="button"
+              onClick={() => void loadDashboard()}
+              className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            >
+              Retry Dashboard
+            </button>
+            <Link
+              href="/settings"
+              className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+            >
+              Open Integration Settings
+            </Link>
+          </div>
+        </div>
+      );
+    }
+
     return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-        {error}
+      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-800">
+        <div className="font-semibold">Unable to load dashboard ({errorState.code})</div>
+        <p className="mt-1">{errorState.message}</p>
+        <button
+          type="button"
+          onClick={() => void loadDashboard()}
+          className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-800 hover:bg-red-100"
+        >
+          Retry
+        </button>
       </div>
     );
   }

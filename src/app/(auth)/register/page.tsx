@@ -28,7 +28,7 @@ export default function RegisterPage() {
             <label className="block text-xs font-medium text-slate-700">Full Name</label>
             <input
               type="text"
-              placeholder="Priya Nair"
+              placeholder="Your full name"
               className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
             />
           </div>

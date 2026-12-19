@@ -52,8 +52,8 @@ function buildInitialStore(): DemoStore {
     profile: {
       id: DEMO_USER_ID,
       organization_id: DEMO_ORG_ID,
-      full_name: "Priya Nair (Demo Analyst)",
-      email: "analyst@starkven-demo.example",
+      full_name: "Demo Finance Admin",
+      email: "demo@starkven-demo.example",
       role: "finance_manager",
       created_at: now,
     },
