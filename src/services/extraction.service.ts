@@ -65,41 +65,48 @@ export function parseInvoiceText(rawText: string): ExtractedInvoiceDraft {
     };
   }
 
-  const invoiceNumber = firstMatch(sanitized, [
-    /invoice\s*(?:no\.?|number|#)\s*[:\-]?\s*([A-Z0-9\-\/]{3,40})/i,
+  const normalized = sanitized.replace(/\r\n?/g, "\n");
+
+  const invoiceNumber = firstMatch(normalized, [
+    /\binvoice[ \t]*(?:no\.?|number|#)[ \t]*[:\-]?[ \t]*([A-Z0-9][A-Z0-9\-\/]{2,39})(?![A-Za-z0-9\-\/])/i,
   ]);
-  const poNumber = firstMatch(sanitized, [
-    /(?:purchase\s*order|p\.?o\.?)\s*(?:no\.?|number|#)?\s*[:\-]?\s*([A-Z0-9\-\/]{3,40})/i,
+  const poNumber = firstMatch(normalized, [
+    // Full label: "Purchase Order", "Purchase Order No.", "Purchase Order Number", "Purchase Order #"
+    /\bpurchase[ \t]+order(?:[ \t]+(?:no\.?|number)|[ \t]*#)?[ \t]*[:#\-]?[ \t]*([A-Z0-9][A-Z0-9\-\/]{2,39})(?![A-Za-z0-9\-\/])/i,
+    // Abbreviated label: "PO No:", "PO #", "P.O. Number:", "P.O.:", "PO:"
+    // Requires word boundary BEFORE label AND an explicit qualifier (No./Number/#) or separator (:/-)
+    // so ordinary words like "Alpha Components" or "Portfolio Operations" can NEVER match.
+    /\b(?:p\.o\.?|po)(?:(?:[ \t]+(?:no\.?|number)|[ \t]*#)[ \t]*[:#\-]?[ \t]*|[ \t]*[:\-][ \t]*)([A-Z0-9][A-Z0-9\-\/]{2,39})(?![A-Za-z0-9\-\/])/i,
   ]);
-  const vendorName = firstMatch(sanitized, [
-    /(?:vendor|supplier|from)\s*[:\-]\s*([^\n\r]{2,80})/i,
+  const vendorName = firstMatch(normalized, [
+    /(?:^|\n)[ \t]*(?:vendor|supplier|from)[ \t]*[:\-][ \t]*([^\n]{2,80})/i,
   ]);
-  const taxReg = firstMatch(sanitized, [
-    /(?:gstin|tax\s*id|vat\s*no\.?|tin)\s*[:\-]?\s*([A-Z0-9\-]{8,25})/i,
+  const taxReg = firstMatch(normalized, [
+    /\b(?:gstin|tax[ \t]+id|vat[ \t]+(?:no\.?|number|id)|tin)(?:[ \t]*[:#\-][ \t]*|[ \t]+)([A-Z0-9][A-Z0-9\-]{7,24})(?![A-Za-z0-9\-])/i,
   ]);
-  const invoiceDate = firstMatch(sanitized, [
-    /invoice\s*date\s*[:\-]?\s*(\d{4}-\d{2}-\d{2})/i,
+  const invoiceDate = firstMatch(normalized, [
+    /\binvoice[ \t]+date[ \t]*[:\-]?[ \t]*(\d{4}-\d{2}-\d{2})\b/i,
   ]);
-  const dueDate = firstMatch(sanitized, [
-    /due\s*date\s*[:\-]?\s*(\d{4}-\d{2}-\d{2})/i,
+  const dueDate = firstMatch(normalized, [
+    /\bdue[ \t]+date[ \t]*[:\-]?[ \t]*(\d{4}-\d{2}-\d{2})\b/i,
   ]);
-  const currency = firstMatch(sanitized, [
-    /currency\s*[:\-]?\s*(INR|USD|EUR|GBP|AED|SGD)/i,
-    /\b(INR|USD|EUR|GBP)\s+[\d,]+(?:\.\d{2})?/,
+  const currency = firstMatch(normalized, [
+    /\bcurrency[ \t]*[:\-]?[ \t]*(INR|USD|EUR|GBP|AED|SGD)\b/i,
+    /\b(INR|USD|EUR|GBP)[ \t]+[\d,]+(?:\.\d{2})?\b/,
   ]);
   const subtotal = parseAmount(
-    firstMatch(sanitized, [
-      /(?:sub\s*total|subtotal|merchandise\s*total)\s*[:\-]?\s*(?:INR|USD|EUR|₹|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+    firstMatch(normalized, [
+      /\b(?:sub[ \t]*total|subtotal|merchandise[ \t]+total)[ \t]*[:\-]?[ \t]*(?:INR|USD|EUR|₹|\$)?[ \t]*([\d,]+(?:\.\d{1,2})?)\b/i,
     ])
   );
   const taxAmount = parseAmount(
-    firstMatch(sanitized, [
-      /(?:tax\s*amount|gst|vat|total\s*tax)\s*[:\-]?\s*(?:INR|USD|EUR|₹|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+    firstMatch(normalized, [
+      /\b(?:tax[ \t]+amount|total[ \t]+tax|gst|vat)(?!\w)[ \t]*[:\-]?[ \t]*(?:INR|USD|EUR|₹|\$)?[ \t]*([\d,]+(?:\.\d{1,2})?)\b/i,
     ])
   );
   const totalAmount = parseAmount(
-    firstMatch(sanitized, [
-      /(?:grand\s*total|total\s*amount|amount\s*due)\s*[:\-]?\s*(?:INR|USD|EUR|₹|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+    firstMatch(normalized, [
+      /\b(?:grand[ \t]+total|total[ \t]+amount|amount[ \t]+due)[ \t]*[:\-]?[ \t]*(?:INR|USD|EUR|₹|\$)?[ \t]*([\d,]+(?:\.\d{1,2})?)\b/i,
     ])
   );
 
