@@ -244,6 +244,11 @@ export interface DashboardMetrics {
   resolved_exceptions: number;
   duplicate_candidates: number;
   vendors_under_review: number;
+  total_purchase_orders: number;
+  active_vendors: number;
+  total_invoice_value: number;
+  amount_under_review: number;
+  default_currency: string;
   data_mode: "supabase" | "demo";
   hindsight_status: HindsightOperationStatus;
   recent_invoices: Invoice[];

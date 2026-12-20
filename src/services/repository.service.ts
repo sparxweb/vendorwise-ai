@@ -1,7 +1,8 @@
 import { randomUUID } from "crypto";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getDemoStore } from "@/lib/supabase/demo-store";
-import { calculateDocumentTotals, calculateLineTotals } from "@/lib/financial/money";
+import Decimal from "decimal.js";
+import { calculateDocumentTotals, calculateLineTotals, roundMoney } from "@/lib/financial/money";
 import { AppError } from "@/lib/security/guards";
 import { runDeterministicMatching } from "@/services/matching.service";
 import { getHindsightConnectivityStatus } from "@/services/hindsight.service";
@@ -904,13 +905,57 @@ export async function listAuditLogs(ctx: AuthContext): Promise<AuditLog[]> {
   return (data ?? []) as AuditLog[];
 }
 
+export async function deleteInvoice(
+  ctx: AuthContext,
+  invoiceId: string
+): Promise<boolean> {
+  if (ctx.mode === "demo") {
+    const store = getDemoStore();
+    const idx = store.invoices.findIndex(
+      (i) => i.id === invoiceId && i.organization_id === ctx.organizationId
+    );
+    if (idx === -1) return false;
+    store.invoices.splice(idx, 1);
+    const removedExcIds = new Set(
+      store.exceptions.filter((e) => e.invoice_id === invoiceId).map((e) => e.id)
+    );
+    store.exceptions = store.exceptions.filter((e) => e.invoice_id !== invoiceId);
+    store.resolutions = store.resolutions.filter((r) => !removedExcIds.has(r.exception_id));
+    await writeAuditLog(ctx, {
+      action: "invoice.deleted",
+      entity_type: "invoice",
+      entity_id: invoiceId,
+      metadata: { mode: "demo" },
+    });
+    return true;
+  }
+
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) throw new AppError("Database unavailable", 500, "DB_UNAVAILABLE");
+  const { error } = await supabase
+    .from("invoices")
+    .delete()
+    .eq("id", invoiceId)
+    .eq("organization_id", ctx.organizationId);
+  if (error) throw new AppError(error.message, 400, "DB_ERROR");
+  await writeAuditLog(ctx, {
+    action: "invoice.deleted",
+    entity_type: "invoice",
+    entity_id: invoiceId,
+    metadata: { mode: "supabase" },
+  });
+  return true;
+}
+
 export async function getDashboardMetrics(ctx: AuthContext): Promise<DashboardMetrics> {
-  const [vendors, invoices, exceptions] = await Promise.all([
+  const [vendors, purchaseOrders, invoices, exceptions] = await Promise.all([
     listVendors(ctx),
+    listPurchaseOrders(ctx),
     listInvoices(ctx),
     listExceptions(ctx),
   ]);
 
+  const defaultCurrency = ctx.organization.default_currency || "INR";
   const pendingExceptions = exceptions.filter(
     (e) => e.status === "open" || e.status === "in_review"
   ).length;
@@ -921,6 +966,16 @@ export async function getDashboardMetrics(ctx: AuthContext): Promise<DashboardMe
     (e) => e.exception_type === "duplicate_invoice"
   ).length;
   const vendorsUnderReview = vendors.filter((v) => v.status === "under_review").length;
+  const activeVendors = vendors.filter((v) => v.status === "active").length;
+
+  let totalInvoiceVal = new Decimal(0);
+  let amountUnderReview = new Decimal(0);
+  for (const inv of invoices) {
+    totalInvoiceVal = totalInvoiceVal.add(inv.total_amount || 0);
+    if (inv.processing_status === "exception_open" || inv.processing_status === "pending_review") {
+      amountUnderReview = amountUnderReview.add(inv.total_amount || 0);
+    }
+  }
 
   return {
     total_invoices: invoices.length,
@@ -928,6 +983,11 @@ export async function getDashboardMetrics(ctx: AuthContext): Promise<DashboardMe
     resolved_exceptions: resolvedExceptions,
     duplicate_candidates: duplicateCandidates,
     vendors_under_review: vendorsUnderReview,
+    total_purchase_orders: purchaseOrders.length,
+    active_vendors: activeVendors,
+    total_invoice_value: roundMoney(totalInvoiceVal, defaultCurrency).toNumber(),
+    amount_under_review: roundMoney(amountUnderReview, defaultCurrency).toNumber(),
+    default_currency: defaultCurrency,
     data_mode: ctx.mode,
     hindsight_status: getHindsightConnectivityStatus(),
     recent_invoices: invoices.slice(0, 6),

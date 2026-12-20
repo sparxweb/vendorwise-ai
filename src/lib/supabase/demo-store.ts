@@ -65,7 +65,7 @@ function buildInitialStore(): DemoStore {
     profile: {
       id: DEMO_USER_ID,
       organization_id: DEMO_ORG_ID,
-      full_name: "Demo Finance Admin",
+      full_name: "VENDORWISE Demo Manager",
       email: "demo@starkven-demo.example",
       role: "admin",
       created_at: poDate,
@@ -310,7 +310,7 @@ function buildInitialStore(): DemoStore {
         explanation:
           "Requested written pricing verification from Alpha Components regarding the ₹5/unit increase versus approved PO-1021 (₹120/unit) before releasing payment.",
         resolved_by: DEMO_USER_ID,
-        resolved_by_name: "Demo Finance Admin",
+        resolved_by_name: "VENDORWISE Demo Manager",
         created_at: res1Date,
       },
     ],

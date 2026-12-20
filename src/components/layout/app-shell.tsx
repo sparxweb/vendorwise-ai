@@ -165,7 +165,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
               <div className="hidden text-left leading-tight sm:block">
                 <div className="text-xs font-semibold text-slate-900">
-                  {profile?.full_name ?? (authRequired ? "Not signed in" : "Demo Finance Admin")}
+                  {profile?.full_name ?? (authRequired ? "Not signed in" : "VENDORWISE Demo Manager")}
                 </div>
                 <div className="text-[11px] text-slate-500">
                   {profile

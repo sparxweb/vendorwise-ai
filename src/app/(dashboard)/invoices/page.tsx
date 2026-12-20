@@ -30,6 +30,9 @@ export default function InvoicesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [extractResult, setExtractResult] = useState<ExtractionResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -181,7 +184,39 @@ export default function InvoicesPage() {
     });
   }
 
+  async function handleDeleteInvoice(id: string, invoiceNumber: string) {
+    if (!window.confirm(`Delete invoice ${invoiceNumber}? This removes it from the active workspace.`)) {
+      return;
+    }
+    setDeletingId(id);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/v1/invoices/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json();
+        setFeedback({ tone: "red", text: data?.error?.message ?? "Failed to delete invoice." });
+        return;
+      }
+      setFeedback({ tone: "emerald", text: `Invoice ${invoiceNumber} deleted.` });
+      await loadAll();
+    } catch {
+      setFeedback({ tone: "red", text: "Unexpected error deleting invoice." });
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   const vendorPos = purchaseOrders.filter((p) => p.vendor_id === form.vendor_id);
+  const filteredInvoices = invoices.filter((inv) => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      inv.invoice_number.toLowerCase().includes(q) ||
+      (inv.vendor?.vendor_name ?? "").toLowerCase().includes(q) ||
+      (inv.purchase_order?.po_number ?? inv.po_number_raw ?? "").toLowerCase().includes(q);
+    const matchesStatus = statusFilter === "all" || inv.processing_status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
 
   return (
     <div className="space-y-6">
@@ -397,12 +432,35 @@ export default function InvoicesPage() {
 
       {/* Invoices Table */}
       <section className="rounded-lg border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-4 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">Processed Invoices</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Processed Invoices ({filteredInvoices.length})
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search invoice, vendor, PO..."
+              className="rounded-md border border-slate-300 px-2.5 py-1 text-xs focus:border-slate-900 focus:outline-none"
+            />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter invoices by status"
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs focus:border-slate-900 focus:outline-none"
+            >
+              <option value="all">All statuses</option>
+              <option value="exception_open">Exception open</option>
+              <option value="matched">Matched</option>
+              <option value="resolved">Resolved</option>
+              <option value="pending_review">Pending review</option>
+            </select>
+          </div>
         </div>
-        {invoices.length === 0 ? (
+        {filteredInvoices.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-500">
-            No invoices recorded yet. Use the form above or click &quot;Load Synthetic INV-2041&quot;.
+            No matching invoices found.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -416,10 +474,11 @@ export default function InvoicesPage() {
                   <th className="px-4 py-2.5 font-medium">Total</th>
                   <th className="px-4 py-2.5 font-medium">Exceptions</th>
                   <th className="px-4 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {invoices.map((inv) => (
+                {filteredInvoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-slate-50">
                     <td className="px-4 py-2.5 font-medium text-slate-900">
                       {inv.invoice_number}
@@ -457,6 +516,16 @@ export default function InvoicesPage() {
                       <Badge tone={statusTone(inv.processing_status)}>
                         {inv.processing_status.replace(/_/g, " ")}
                       </Badge>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        type="button"
+                        disabled={deletingId === inv.id}
+                        onClick={() => void handleDeleteInvoice(inv.id, inv.invoice_number)}
+                        className="text-[11px] font-medium text-red-600 hover:underline disabled:opacity-50"
+                      >
+                        {deletingId === inv.id ? "Deleting..." : "Delete"}
+                      </button>
                     </td>
                   </tr>
                 ))}

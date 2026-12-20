@@ -236,6 +236,50 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {/* Financial Summary Strip (decimal.js aggregated) */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="text-xs font-medium text-slate-500">Total Invoice Value</div>
+          <div className="mt-1.5 text-xl font-bold tracking-tight text-slate-900">
+            {formatCurrency(data.total_invoice_value ?? 0, data.default_currency ?? "INR")}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-400">
+            Aggregated across {data.total_invoices} invoice(s)
+          </div>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="text-xs font-medium text-slate-500">Amount Under Review</div>
+          <div className="mt-1.5 text-xl font-bold tracking-tight text-amber-700">
+            {formatCurrency(data.amount_under_review ?? 0, data.default_currency ?? "INR")}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-400">
+            Open/pending exception invoices
+          </div>
+        </div>
+        <Link
+          href="/purchase-orders"
+          className="rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300"
+        >
+          <div className="text-xs font-medium text-slate-500">Purchase Orders</div>
+          <div className="mt-1.5 text-xl font-bold tracking-tight text-slate-900">
+            {data.total_purchase_orders ?? 0}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-400">Authoritative PO records</div>
+        </Link>
+        <Link
+          href="/vendors"
+          className="rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300"
+        >
+          <div className="text-xs font-medium text-slate-500">Active Vendors</div>
+          <div className="mt-1.5 text-xl font-bold tracking-tight text-emerald-700">
+            {data.active_vendors ?? 0}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-400">
+            {data.vendors_under_review} under review
+          </div>
+        </Link>
+      </div>
+
       {/* KPI Row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {kpis.map((kpi) => {
