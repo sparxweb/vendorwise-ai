@@ -17,7 +17,7 @@ function getInitials(name: string): string {
 }
 
 const ROLE_LABELS: Record<string, string> = {
-  admin: "Admin",
+  admin: "Finance Administrator",
   finance_manager: "Finance Manager",
   ap_analyst: "AP Analyst",
   viewer: "Viewer",

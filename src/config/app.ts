@@ -86,3 +86,25 @@ export function isGroqConfigured(): boolean {
   const env = getServerEnv();
   return Boolean(env.groqApiKey);
 }
+
+/**
+ * Explicit Demo-First mode control.
+ * - Enabled when NEXT_PUBLIC_ENABLE_DEMO_MODE=true or VENDORWISE_DEMO_MODE=true
+ * - Also enabled automatically when Supabase credentials are not configured.
+ * - Disabled strictly when NEXT_PUBLIC_ENABLE_DEMO_MODE=false AND Supabase is configured.
+ *
+ * NOTE: Demo mode uses an isolated synthetic workspace and NEVER bypasses
+ * Supabase Row Level Security on real customer data.
+ */
+export function isDemoModeEnabled(): boolean {
+  const publicFlag = process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE?.trim().toLowerCase();
+  const serverFlag = process.env.VENDORWISE_DEMO_MODE?.trim().toLowerCase();
+  if (publicFlag === "false" || serverFlag === "false") {
+    return !isSupabaseConfigured();
+  }
+  if (publicFlag === "true" || serverFlag === "true") {
+    return true;
+  }
+  // Default to Demo-First for public demonstration workspaces
+  return true;
+}

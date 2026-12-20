@@ -32,6 +32,28 @@ interface HealthPayload {
 export default function SettingsPage() {
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [probing, setProbing] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetMsg, setResetMsg] = useState<string | null>(null);
+
+  async function handleResetDemo() {
+    setResetting(true);
+    setResetMsg(null);
+    try {
+      const res = await fetch("/api/v1/demo/reset", { method: "POST" });
+      const data = await res.json();
+      setResetMsg(
+        res.ok
+          ? data.message ?? "Demo workspace restored to original synthetic records."
+          : data?.error?.message ?? "Unable to reset demo data."
+      );
+      setConfirmReset(false);
+    } catch {
+      setResetMsg("Unexpected error resetting demo data.");
+    } finally {
+      setResetting(false);
+    }
+  }
 
   async function fetchHealth(runProbe: boolean) {
     setProbing(runProbe);
@@ -166,6 +188,49 @@ export default function SettingsPage() {
           <li><strong>Hindsight Cloud</strong> — <code>HINDSIGHT_BASE_URL=https://api.hindsight.ai</code> and <code>HINDSIGHT_API_KEY</code> (server-only).</li>
           <li><strong>Groq</strong> — <code>GROQ_API_KEY</code> and an active model in <code>GROQ_MODEL</code> (e.g. <code>openai/gpt-oss-120b</code>).</li>
         </ul>
+      </section>
+
+      <section className="rounded-lg border border-slate-200 bg-white p-5 text-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Demonstration Data Controls</h2>
+            <p className="mt-0.5 text-slate-500">
+              Restores the original synthetic dataset (Alpha Components PO-1021, INV-2041, INV-2042, and Beta Industrial Logistics PO-2040, INV-3001). Never touches real Supabase customer records.
+            </p>
+          </div>
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Reset Demo Data
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={() => void handleResetDemo()}
+                className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {resetting ? "Resetting..." : "Confirm Reset"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+        {resetMsg && (
+          <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sky-900">
+            {resetMsg}
+          </div>
+        )}
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-5 text-xs space-y-2">
